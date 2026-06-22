@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Consulta de Alunos - Creche</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css">
+    <style>
+        body { font-family: 'Segoe UI', system-ui, sans-serif; }
+        .card-hover:hover { transform: translateY(-4px); }
+        .student-row:hover { background-color: #f3f4f6; }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <div class="max-w-7xl mx-auto">
+        <header class="bg-white border-b sticky top-0 z-50 shadow-sm">
+            <div class="px-6 py-5 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 bg-blue-600 rounded-2xl flex items-center justify-center text-white text-3xl">👶</div>
+                    <div>
+                        <h1 class="text-3xl font-bold text-gray-800">Consulta de Alunos</h1>
+                        <p class="text-gray-500">Sistema em tempo real • Google Sheets</p>
+                    </div>
+                </div>
+                <button onclick="refreshData()" 
+                        class="px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl flex items-center gap-2 font-medium transition-all">
+                    <i class="fas fa-sync"></i> Atualizar Dados
+                </button>
+            </div>
+        </header>
+
+        <div class="p-6">
+            <div class="mb-8">
+                <h2 class="text-xl font-semibold mb-4 text-gray-700">Turmas</h2>
+                <div class="grid grid-cols-2 gap-4">
+                    <button onclick="selectTurma('3A')" id="turma-3A"
+                            class="turma-btn p-8 bg-white rounded-3xl border-2 border-transparent hover:border-blue-500 text-left card-hover">
+                        <div class="text-5xl mb-3">🧸</div>
+                        <div class="text-4xl font-bold">3A</div>
+                        <div class="text-gray-500">Turma 3A</div>
+                    </button>
+
+                    <button onclick="selectTurma('4A')" id="turma-4A"
+                            class="turma-btn p-8 bg-white rounded-3xl border-2 border-transparent hover:border-blue-500 text-left card-hover">
+                        <div class="text-5xl mb-3">🚀</div>
+                        <div class="text-4xl font-bold">4A</div>
+                        <div class="text-gray-500">Turma 4A</div>
+                    </button>
+                </div>
+            </div>
+
+            <div class="mb-6">
+                <div class="relative">
+                    <input id="searchInput" type="text" placeholder="🔎 Buscar aluno por nome..." 
+                           onkeyup="filterStudents()"
+                           class="w-full pl-14 pr-6 py-5 text-lg bg-white rounded-3xl border border-gray-200 focus:border-blue-500 outline-none">
+                    <i class="fas fa-search absolute left-6 top-1/2 -translate-y-1/2 text-gray-400 text-xl"></i>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-3xl shadow">
+                <div class="px-6 py-4 border-b flex justify-between items-center bg-gray-50 rounded-t-3xl">
+                    <h3 class="font-semibold text-lg" id="listTitle">Todos os Alunos</h3>
+                    <span id="count" class="text-gray-500"></span>
+                </div>
+                <div id="studentsContainer" class="divide-y max-h-[70vh] overflow-auto"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal -->
+    <div id="studentModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[92vh] overflow-hidden">
+            <div class="p-6 border-b flex justify-between items-center">
+                <h2 class="text-2xl font-bold" id="modalName"></h2>
+                <button onclick="closeModal()" class="text-4xl text-gray-400 hover:text-gray-600">×</button>
+            </div>
+            <div class="p-8 overflow-auto" id="modalContent" style="max-height: calc(92vh - 80px);"></div>
+        </div>
+    </div>
+
+    <script>
+        let allStudents = [];
+        const CSV_URL = "https://docs.google.com/spreadsheets/d/1zzYfgv-BbF3usGBLB3tsxBBtJUnuswchwtQTuTB4rew/export?format=csv&gid=0";
+
+        async function loadData() {
+            try {
+                const res = await fetch(CSV_URL);
+                const text = await res.text();
+                
+                const rows = text.split('\n').map(row => 
+                    row.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/).map(c => c.replace(/^"|"$/g, '').trim())
+                );
+
+                allStudents = rows.slice(2).filter(r => r[1]).map(r => ({
+                    num: r[0] || '',
+                    nome: r[1] || 'Sem nome',
+                    dataNasc: r[2] || 'Não informado',
+                    saidaDesac: r[3] || 'Não informado',
+                    telefone: r[4] || 'Não informado',
+                    usoImagem: r[5] || 'Não informado',
+                    pne: r[6] || 'Não',
+                    origem: r[7] || 'Não informado',
+                    bolsaFamilia: r[8] || 'Não informado',
+                    filiacao: r[9] || 'Não informado',
+                    terceiros: r[10] || 'Nenhum autorizado',
+                    observacoes: r[11] || 'Sem observações'
+                }));
+
+                document.getElementById('lastUpdate') ? 
+                    document.getElementById('lastUpdate').textContent = `Atualizado: ${new Date().toLocaleString('pt-BR')}` : null;
+
+                renderStudents(allStudents);
+            } catch (err) {
+                alert("Erro ao carregar planilha. Verifique se ela está compartilhada publicamente.");
+                console.error(err);
+            }
+        }
+
+        function renderStudents(students) {
+            const container = document.getElementById('studentsContainer');
+            container.innerHTML = '';
+            document.getElementById('count').textContent = `${students.length} aluno(s)`;
+
+            students.forEach(student => {
+                const div = document.createElement('div');
+                div.className = 'student-row px-6 py-6 flex items-center justify-between cursor-pointer';
+                div.innerHTML = `
+                    <div>
+                        <div class="font-semibold text-xl">${student.nome}</div>
+                        <div class="text-sm text-gray-500">${student.dataNasc}</div>
+                    </div>
+                    <div class="text-right">
+                        <span class="px-4 py-2 bg-gray-100 rounded-2xl text-sm font-medium">${student.saidaDesac}</span>
+                    </div>
+                `;
+                div.onclick = () => showStudentModal(student);
+                container.appendChild(div);
+            });
+        }
+
+        function filterStudents() {
+            const term = document.getElementById('searchInput').value.toLowerCase();
+            const filtered = allStudents.filter(s => s.nome.toLowerCase().includes(term));
+            renderStudents(filtered);
+        }
+
+        function selectTurma(turma) {
+            document.querySelectorAll('.turma-btn').forEach(b => b.classList.remove('border-blue-500', 'bg-blue-50'));
+            document.getElementById(`turma-${turma}`).classList.add('border-blue-500', 'bg-blue-50');
+            document.getElementById('listTitle').textContent = `Turma ${turma}`;
+            renderStudents(allStudents); // Futuro: filtrar por coluna de turma
+        }
+
+        function showStudentModal(student) {
+            document.getElementById('modalName').textContent = student.nome;
+            document.getElementById('modalContent').innerHTML = `
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div class="space-y-6">
+                        <div><div class="text-xs uppercase tracking-widest text-gray-500">Data de Nascimento</div><div class="text-xl font-medium">${student.dataNasc}</div></div>
+                        <div><div class="text-xs uppercase tracking-widest text-gray-500">Saída Desacompanhado</div><div class="text-xl font-medium">${student.saidaDesac}</div></div>
+                        <div><div class="text-xs uppercase tracking-widest text-gray-500">Telefone</div><div class="text-xl font-medium">${student.telefone}</div></div>
+                        <div><div class="text-xs uppercase tracking-widest text-gray-500">Uso de Imagem</div><div class="text-xl font-medium">${student.usoImagem}</div></div>
+                    </div>
+                    <div class="space-y-6">
+                        <div><div class="text-xs uppercase tracking-widest text-gray-500">PNE</div><div class="text-xl font-medium">${student.pne}</div></div>
+                        <div><div class="text-xs uppercase tracking-widest text-gray-500">Bolsa Família</div><div class="text-xl font-medium">${student.bolsaFamilia}</div></div>
+                        <div><div class="text-xs uppercase tracking-widest text-gray-500">Filiação</div><div class="whitespace-pre-line">${student.filiacao}</div></div>
+                    </div>
+                </div>
+                <div class="mt-10 pt-8 border-t">
+                    <div class="text-xs uppercase tracking-widest text-gray-500 mb-3">TERCEIROS AUTORIZADOS</div>
+                    <div class="bg-gray-50 p-6 rounded-2xl">${student.terceiros}</div>
+                </div>
+                <div class="mt-8">
+                    <div class="text-xs uppercase tracking-widest text-gray-500 mb-3">OBSERVAÇÕES</div>
+                    <div class="bg-yellow-50 border border-yellow-100 p-6 rounded-2xl">${student.observacoes}</div>
+                </div>
+            `;
+            document.getElementById('studentModal').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('studentModal').classList.add('hidden');
+        }
+
+        function refreshData() {
+            loadData();
+        }
+
+        window.onload = loadData;
+    </script>
+</body>
+</html>
